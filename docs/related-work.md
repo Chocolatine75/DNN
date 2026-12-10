@@ -70,3 +70,20 @@ They are heavy, though: FLUX.1 Kontext has 12 billion parameters. Feasible on an
 - **nerfstudio**: last release v1.1.5 on 2024-11-11, last commit on main on 2025-07-29. It is pinned to torch 2.1.2 and CUDA 11.8 ([hivebook](https://hivebook.wiki/wiki/nerfstudio-unified-framework-for-nerf-and-gaussian-splatting)).
   The team's activity has moved to **gsplat**. → A reason not to depend on it, see [decisions/003](decisions/003-own-nerf.md).
 - **nerfacto**, nerfstudio's reference model: hash grid, proposal sampler with 2 passes of (256, 96) samples then 48 NeRF samples, scene contraction, per-image appearance embedding with the mean used at inference ([docs](https://docs.nerf.studio/en/latest/nerfology/methods/nerfacto.html), [code](https://raw.githubusercontent.com/nerfstudio-project/nerfstudio/main/nerfstudio/models/nerfacto.py)).
+
+## 7. 2025–2026: fast and feed-forward editing (search of 2026-12-10)
+
+Numbers below are the papers' own claims; code availability not yet checked.
+
+| Method | Family | Input | Claimed time | Note |
+|---|---|---|---|---|
+| [AnySplat](https://3dgaussiansplattingcourse.com/anysplat-explained.html) | feed-forward reconstruction (3DGS) | unposed photos | 1.4 s for 32 views | matches per-scene 3DGS at 32–48 views; as an init + ~1k steps (~2 min) it beats both |
+| [Edit3r](https://arxiv.org/pdf/2512.25071) (ECCV 2026) | feed-forward reconstruct + edit (3DGS) | 2 unposed views | 0.51 s per view vs 325–585 s for optimization baselines | only two views |
+| [VGGT-Edit](https://arxiv.org/pdf/2605.15186) (2026) | feed-forward native 3D editing | multi-view | ~5 s per scene | 2–120× faster than 2D-lifting methods |
+| [Steer3D](https://arxiv.org/html/2512.13678) (2025) | feed-forward text-steerable image-to-3D | image | 11.8 s | object-level |
+| [JointEdit3D](https://arxiv.org/pdf/2606.13345) (2026) | feed-forward, RGB-geometry latent inpainting | video + one edited frame | — | edits appearance and geometry together |
+| [View Matters](https://doi.org/10.48550/arxiv.2610.08179) (Oct 2026) | keyframe-guided optimization (3DGS) | posed views | 4 min | reports IN2N 28 min, DGE 5 min, EditSplat 7 min; best CLIP direction (0.256) |
+| [100Editor](https://openaccess.thecvf.com/content/CVPR2026F/papers/Wu_100Editor_100_Views_per_Batch_and_Minute-Scale_View-Consistent_3D_Editing_CVPRF_2026_paper.pdf) (CVPR 2026) | batched multi-view editing | 100+ views per batch | minute-scale | uses MEt3R for consistency |
+| [NaviCraft](https://arxiv.org/abs/2612.14469) (Dec 2026) | editing in a native 3D latent space | unposed views | — | very recent |
+
+Takeaway: the field has moved from per-step dataset updates (IN2N, hours) to **keyframe or batched multi-view editing followed by a short fit** (minutes), and to **feed-forward models** (seconds). Our live demo targets the second regime with a NeRF we built ([decision 009](decisions/009-live-demo.md)).
