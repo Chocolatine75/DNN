@@ -13,6 +13,7 @@ Each milestone has a **checkable exit criterion**. We do not move on until it is
 | M6 | Ablations | Appearance embedding, t range, LPIPS, k, edit order: at least 3 seeds each |
 | M7 | Improvement (C1, C2 or C3) | Chosen after M4 and M5, implemented and measured against B |
 | Bonus | 3D object export (.glb/.ply mesh), original and edited | The mesh of the object alone (no table, no background) opens in Blender or a web viewer, with its colors. Capped at half a day; dropped if time runs short at the end. |
+| Bonus 2 | NeuS-style surface for the object + NeRF background ([008](decisions/008-neus-surface.md)) | Clean mesh by marching cubes on the SDF; experiment "geometry frozen, appearance edited" measured on the preservation axis |
 | M8 | Report and defense | Paper-style report, result videos, failure-case section |
 
 Status on 2026-12-10: M1 done (tube video: 125/150 frames registered). M2 done on the tube (test PSNR 26.5, SSIM 0.905, LPIPS 0.124); still to validate on a public scene. Next: M3 (per-frame baseline) and M4 (IN2N).

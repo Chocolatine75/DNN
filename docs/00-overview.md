@@ -31,6 +31,7 @@ video ──► sharp frames ──► camera poses ──► NeRF of the origin
 | Evaluation | Four axes: fidelity, consistency, preservation, reconstruction quality | [005](decisions/005-evaluation.md) |
 | Compute | Mac for development; Verda, Colab and Kaggle for training | [006](decisions/006-compute.md) |
 | 3D object | Mesh export for Blender, as a bonus | [007](decisions/007-mesh-export.md) |
+| Surface | NeuS-style SDF for the object + NeRF background, as a second bonus | [008](decisions/008-neus-surface.md) |
 
 ## What we want to show
 
