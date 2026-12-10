@@ -1,0 +1,39 @@
+[project]
+name = "nerfedit"
+version = "0.1.0"
+description = "Text-guided 3D editing of NeRF scenes reconstructed from a phone video"
+readme = "README.md"
+authors = [
+    { name = "Matteo ATKINSON", email = "matteoatkinson@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.16.0",
+    "diffusers>=0.43.0",
+    "imageio[ffmpeg]>=2.38.2",
+    "lpips>=0.1.4",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "open-clip-torch>=4.3.0",
+    "open3d>=0.20.0",
+    "opencv-python>=5.1.0.95",
+    "pycolmap>=4.2.1",
+    "pyyaml>=6.0.4",
+    "scikit-image>=0.26.0",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+    "tqdm>=4.70.1",
+    "transformers>=5.27.0",
+]
+
+[project.scripts]
+nerfedit = "nerfedit:main"
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

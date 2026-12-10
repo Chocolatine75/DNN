@@ -1,0 +1,64 @@
+# Experiment journal
+
+One entry per experiment, failed ones included.
+
+```
+## YYYY-MM-DD — short title
+Machine:      Mac / Kaggle / Verda (GPU)
+Command:      ...
+Setup:        scene, prompt, seed, changed parameters
+Result:       numbers + path to the renders
+Conclusion:   what we learn, and which decision it confirms or challenges
+```
+
+## 2026-12-10 — Environment setup
+Machine:     Mac M5, 32 GB
+Result:      Python 3.12 project managed by uv. torch, diffusers, pycolmap 4.2.1, lpips and open-clip installed.
+Conclusion:  `import pycolmap` in the same process as `import torch` crashes Python (`OMP: Error #15`, two copies of libomp).
+             → SfM runs in a separate process (decision [002](decisions/002-colmap-poses.md)).
+
+## 2026-12-10 — First M1 run on a real video (cream tube)
+Machine:     Mac M5
+Command:     `extract_frames(video, data/tube, 150)` then `python -m nerfedit.data.sfm data/tube`
+Setup:       17.4 s WhatsApp video, 522 frames, 576×1024, about 1 Mbit/s; SIFT; sequential matching (overlap 20, quadratic); one OPENCV camera
+Result:      - median sharpness (variance of the Laplacian): selected frames 211, uniform sampling 157 (+35%)
+             - COLMAP: **125/150 frames registered**, 7,123 3D points, reprojection error 0.54 px, mean track length 6.4, in 25 s on CPU
+             - lost frames: 93 to 117 (the whole **back** of the object), plus 9, 144 and 147; a second model with only 2 frames
+Conclusion:  - Sharp-frame selection works (decision 001 confirmed).
+             - The lost frames combine three problems: camera too close, object cut at the frame edge, plain table with no texture. SIFT has nothing to hold on to.
+             - The 360° loop is not closed: the NeRF will have **no view of the back**. → Refilm (see capture.md).
+             - The M1 pipeline works end to end on a real capture.
+
+## 2026-12-10 — M2: first training on the Mac (small preset, 3,000 steps)
+Machine:     Mac M5 (MPS)
+Result:      0.43 s/step (small) and 0.85 s/step (full). After 1,000 steps: PSNR 30.0 on training views, **24.2 on held-out views**, SSIM 0.86. The RGB render is faithful.
+Conclusion:  The NeRF converges, no fundamental bug. The depth map was unreadable (depth colored linearly, crushed by the far background) → we now color **inverse depth**.
+
+## 2026-12-10 — M2: performance on H100 (Verda, 1H100.80S.30V, ~$5.6/h)
+Machine:     H100 SXM5 80 GB, torch 2.15 + CUDA 13.2
+Result:      First run: **0.97 s/step, as slow as the Mac**. The profiler shows two culprits:
+             1. `wc.prod(-1)` (product of the 3 trilinear weights): its backward goes through `cumprod`, a scan kernel that is very slow on a size-3 dimension → **88% of the time**. Replaced by `wc[...,0]*wc[...,1]*wc[...,2]` → 0.135 s/step.
+             2. The backward of `table[idx]` goes through `index_put_` with accumulation (sort-based) → 75% of the remaining time. Replaced by an autograd function that uses `index_add_` (atomic accumulation) → **0.080 s/step**.
+             Total gain: ×12. 30,000 steps ≈ 40 min with 4,096 rays; 16,384 rays cost only 0.122 s/step (the GPU is underused at 4,096 rays, speed is bound by kernel launches).
+Conclusion:  - At 4,096 rays the CPU launching kernels is the bottleneck, not the GPU → **an A100 should be almost as fast for half the price** (to be measured).
+             - These two traps are a good "measure before optimizing" story for the report.
+
+## 2026-12-10 — M2: full training of the tube on H100
+Machine:     H100 SXM5 (Verda), instance deleted right after. Cost ≈ $4.7 (balance from $478.6 to $474.0).
+Command:     `python -m nerfedit.train --data data/tube/transforms.json --out runs/tube_h100_full --steps 30000`
+Setup:       full preset, 4,096 rays, pose refinement on, seed 0, 109 training views and 16 held-out views (one in 8)
+Result:      - 30,000 steps in 36 min (0.072 s/step on average)
+             - **16 held-out views: PSNR 26.54, SSIM 0.905, LPIPS 0.124** (worst view 21.9 dB for frame_00081, best 30.2 dB for frame_00049)
+             - training PSNR ≈ 36.7: large gap with held-out views
+             - depth: clean on the tube, noisy on the table (plain and shiny)
+Conclusion:  - M2 is reached on a real capture. Still to check on a public scene, to compare with nerfacto numbers.
+             - Careful: the intermediate evaluations (PSNR 27.9 at 5k and 10k) cover only 4 views and are not comparable with the final 16-view number.
+             - Held-out PSNR plateaus from 5k steps: reconstruction can stop at 10–15k (≈ 15 min).
+             - Train/test gap: test views get no pose correction and no own appearance code (we use the mean appearance). This is nerfstudio's standard protocol, but it must be stated in the report.
+
+## 2026-12-10 — Scene normalization bug, and orbit rendering
+Machine:     Mac M5
+Result:      - Bug: the normalization scaled the camera **rotations** along with their positions (|forward| = 0.15 instead of 1). Training was unaffected, because ray directions are renormalized, but depth scales and orientation computations were wrong. Fixed (scale applied to translations only) and covered by a test.
+             - The world "up" taken as the mean of camera up vectors is biased when the phone is pitched down. The orbit axis is now the normal of the plane fitted to the camera centers: camera heights are 2.4× more regular along it (std 0.066 vs 0.159).
+             - The orbit render slowed from 11 to ~60 s/frame: memory pressure (MPS buffers are wired). Rendering with 4,096-ray chunks and emptying the MPS cache after each frame brought it back to 11 s/frame.
+Conclusion:  The learned per-image pose corrections of the existing checkpoint were trained with scaled rotations; they are slightly off now. Retrain before relying on them.
