@@ -73,3 +73,13 @@ Result:      - Rendering surface points from all 125 views at 1/4 resolution: 99
 Conclusion:  - Works without any object-specific cue (the white color was only used for diagnosis). The cylinder radius is the only hand-set parameter; wide or lying objects will need a larger `--radius`.
              - A few table fragments remain under the cap, and the back is approximate because the capture has no back views.
              - The orbit video was rendered with the old (biased) axis: re-render it.
+
+## 2026-12-10 — First 2D test of the prompt "make it look like a Van Gogh painting"
+Machine:     Mac M5 (MPS), InstructPix2Pix (`timbrooks/instruct-pix2pix`, fp16 weights loaded as fp32)
+Command:     `python -m nerfedit.edit.preview --data data/tube/transforms.json --prompt "make it look like a Van Gogh painting" --views 0,30,60,90 --seeds 0,1`
+Setup:       per-frame editing from pure noise (baseline A setting), s_T = 7.5, s_I = 1.5, 20 DDIM steps, 288×512
+Result:      - 12 s per image on the Mac. Output: `runs/preview/vangogh_2d.jpg` (row 1 original, rows 2–3 seeds 0 and 1).
+             - The edit works in 2D: yellow tube with brush strokes, blue-green swirling table, label turned into painted pseudo-letters.
+             - It is **global**: the table and background are restyled too, not only the tube. Expected for a style prompt.
+             - **Clear inconsistency across views**: view 90 gets a "Starry Night" sky with stars, views 0–60 a textured table; and the same view changes between seeds.
+Conclusion:  The prompt passes the 2D test. The inconsistency the project is about is visible on 4 frames: good material for the baseline figure.
