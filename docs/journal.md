@@ -62,3 +62,14 @@ Result:      - Bug: the normalization scaled the camera **rotations** along with
              - The world "up" taken as the mean of camera up vectors is biased when the phone is pitched down. The orbit axis is now the normal of the plane fitted to the camera centers: camera heights are 2.4× more regular along it (std 0.066 vs 0.159).
              - The orbit render slowed from 11 to ~60 s/frame: memory pressure (MPS buffers are wired). Rendering with 4,096-ray chunks and emptying the MPS cache after each frame brought it back to 11 s/frame.
 Conclusion:  The learned per-image pose corrections of the existing checkpoint were trained with scaled rotations; they are slightly off now. Retrain before relying on them.
+
+## 2026-12-10 — Bonus: first mesh export of the tube
+Machine:     Mac M5 (MPS)
+Command:     `python -m nerfedit.export_mesh --ckpt runs/tube_h100_full/ckpt.pt --out runs/tube_h100_full/mesh`
+Result:      - Rendering surface points from all 125 views at 1/4 resolution: 992k points in 5.6 min (now cached in `surface_points.npz`).
+             - Attempt 1 (sphere crop + RANSAC table plane + DBSCAN): the "table" plane cut the tube in half → horizontal slab plus debris. The NeRF depth of the shiny table is too noisy for a dominant plane to stand out (≈ 6% inliers at best).
+             - Up axis: the mean camera up is biased by the downward pitch (33° off), and the normal of the camera-path plane is biased because the path is not a level circle (19° off). Assuming the phone is held without roll (camera right vectors are horizontal) gives a well-conditioned estimate: residual roll 5.4° on average, mean pitch 44° down. Now used for the orbit and the export.
+             - Attempt 2 (vertical cylinder of radius 0.2 around that axis + largest DBSCAN cluster + outlier removal + consistently oriented normals + Poisson depth 8): **recognizable tube**, label text and blue cap visible, 48k vertices. Poisson depth 9 crashes Open3D on macOS ("Failed to close loop").
+Conclusion:  - Works without any object-specific cue (the white color was only used for diagnosis). The cylinder radius is the only hand-set parameter; wide or lying objects will need a larger `--radius`.
+             - A few table fragments remain under the cap, and the back is approximate because the capture has no back views.
+             - The orbit video was rendered with the old (biased) axis: re-render it.

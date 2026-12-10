@@ -40,10 +40,9 @@ def look_at(position, target, up=(0.0, 0.0, 1.0)):
 
 
 def orbit_axis(scene):
-    centers = scene.c2w[:, :3, 3].cpu().numpy()
-    mean = centers.mean(0)
-    _, _, vt = np.linalg.svd(centers - mean)
-    n = vt[2]
+    right = scene.c2w[:, :3, 0].cpu().numpy()
+    _, vecs = np.linalg.eigh(right.T @ right)
+    n = vecs[:, 0]
     cam_up = -scene.c2w[:, :3, 1].cpu().numpy().mean(0)
     if n @ cam_up < 0:
         n = -n
