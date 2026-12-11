@@ -21,7 +21,8 @@ def load_checkpoint(ckpt_path, data=None, downscale=None, device=None):
     cfg = NerfConfig(**{k: tuple(v) if isinstance(v, list) else v for k, v in ck["cfg"].items()})
     model = NerfModel(len(scene.train_ids), cfg).to(device)
     if any(k.startswith("field.edit_") for k in ck["model"]):
-        model.field.enable_edit()
+        w = ck["model"]["field.edit_net.0.weight"]
+        model.field.enable_edit(view_dependent=w.shape[1] > 32)
     model.load_state_dict(ck["model"])
     model.eval()
     cam_opt = None
@@ -98,11 +99,20 @@ def main(argv=None):
     p.add_argument("--height-offset", type=float, default=0.0)
     p.add_argument("--depth", action=argparse.BooleanOptionalAction, default=True)
     p.add_argument("--chunk", type=int, default=4096)
+    p.add_argument("--path", default="orbit", choices=["orbit", "capture"])
+    p.add_argument("--capture-stride", type=int, default=1)
+    p.add_argument("--side-by-side", action="store_true")
     p.add_argument("--device", default=None)
     args = p.parse_args(argv)
 
-    scene, model, _ = load_checkpoint(args.ckpt, downscale=args.downscale, device=args.device)
-    poses = orbit_poses(scene, args.frames, args.radius_scale, args.height_offset)
+    scene, model, cam_opt = load_checkpoint(args.ckpt, downscale=args.downscale, device=args.device)
+    if args.path == "capture":
+        c2w = scene.c2w
+        if cam_opt is not None:
+            c2w = cam_opt(c2w, scene.embed_index)
+        poses = c2w.detach().cpu().numpy()[:: args.capture_stride]
+    else:
+        poses = orbit_poses(scene, args.frames, args.radius_scale, args.height_offset)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     frames_dir = out.with_suffix("")
@@ -116,7 +126,9 @@ def main(argv=None):
             continue
         r = render_pose(scene, model, c2w, chunk=args.chunk)
         img = to_uint8(r["rgb"])
-        if args.depth:
+        if args.side_by_side and args.path == "capture":
+            img = np.concatenate([scene.images[i * args.capture_stride].cpu().numpy(), img], 1)
+        elif args.depth:
             img = np.concatenate([img, to_uint8(colorize_depth(r["depth"]))], 1)
         imageio.imwrite(cached, img)
         frames.append(img)

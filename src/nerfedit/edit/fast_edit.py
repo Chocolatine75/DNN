@@ -41,7 +41,10 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--prompt", required=True)
     p.add_argument("--editor", default="qwen-lightning-8")
-    p.add_argument("--keyframes", type=int, default=6)
+    p.add_argument("--keyframes", type=int, default=12)
+    p.add_argument("--view-dependent", action="store_true")
+    p.add_argument("--delta-l1", type=float, default=0.01)
+    p.add_argument("--delta-points", type=int, default=65536)
     p.add_argument("--reference", action=argparse.BooleanOptionalAction, default=True)
     p.add_argument("--steps", type=int, default=1500)
     p.add_argument("--rays", type=int, default=16384)
@@ -63,7 +66,7 @@ def main(argv=None):
 
     scene, model, cam_opt = load_checkpoint(args.ckpt, downscale=args.downscale, device=device)
     base = torch.load(args.ckpt, map_location="cpu", weights_only=False)
-    model.field.enable_edit()
+    model.field.enable_edit(view_dependent=args.view_dependent)
     freeze_except_edit(model, cam_opt)
     keyframes = select_keyframes(scene, args.keyframes)
     timings["load_nerf"] = time.time() - t0
@@ -100,10 +103,17 @@ def main(argv=None):
         lpips_fn = lpips_loss_fn(net, args.lpips)
     patch = args.patch if args.lpips > 0 else None
 
+    def losses_fn(out, gt, patch_size):
+        extra = lpips_fn(out, gt, patch_size) if lpips_fn is not None else {}
+        if args.delta_l1 > 0:
+            pts = (torch.rand(args.delta_points, 3, device=device) * 2 - 1) * 1.5
+            extra["delta_l1"] = args.delta_l1 * model.field.edit_delta(pts).abs().mean()
+        return extra
+
     t3 = time.time()
     log = open(out / "fit_log.jsonl", "a")
     for step in range(1, args.steps + 1):
-        losses = trainer.step(args.rays, targets=lambda ids, ys, xs: targets[ids, ys, xs], rgb_loss="l1", extra_loss=lpips_fn, patch=patch)
+        losses = trainer.step(args.rays, targets=lambda ids, ys, xs: targets[ids, ys, xs], rgb_loss="l1", extra_loss=losses_fn, patch=patch)
         if step % args.log_every == 0 or step == 1:
             sync(device)
             losses.update(step=step, time=time.time() - t3)

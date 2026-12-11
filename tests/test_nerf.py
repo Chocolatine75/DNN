@@ -197,3 +197,35 @@ def test_keyframes_are_spread():
     a = sorted(float(angles[i]) for i in k)
     gaps = np.diff(a + [a[0] + 2 * np.pi])
     assert gaps.min() > 0.8
+
+
+def test_reprojection_plane_two_cameras():
+    from nerfedit.eval.metrics import reprojection_error
+
+    h, w = 48, 64
+    k = torch.tensor([60.0, 60.0, w / 2, h / 2])
+    tex = torch.nn.functional.interpolate(torch.rand(1, 3, 12, 12), size=400, mode="bilinear", align_corners=False)[0].permute(1, 2, 0)
+
+    def render(cx):
+        c2w = torch.eye(4)[:3]
+        c2w[0, 3] = cx
+        ys, xs = torch.meshgrid(torch.arange(h), torch.arange(w), indexing="ij")
+        z = torch.full((h, w), 2.0)
+        X = (xs + 0.5 - k[2]) / k[0] * z + cx
+        Y = (ys + 0.5 - k[3]) / k[1] * z
+        u = ((X + 2) / 4 * 399).round().long().clamp(0, 399)
+        v = ((Y + 2) / 4 * 399).round().long().clamp(0, 399)
+        return tex[v, u], z, torch.ones(h, w), c2w
+
+    a, b = render(0.0), render(0.05)
+    r = reprojection_error([a[0], b[0]], [a[1], b[1]], [a[2], b[2]], [a[3], b[3]], k, [(0, 1)])
+    noisy = reprojection_error([a[0], torch.rand_like(b[0])], [a[1], b[1]], [a[2], b[2]], [a[3], b[3]], k, [(0, 1)])
+    assert r["reprojection_valid_fraction"] > 0.8
+    assert r["reprojection_l1"] < 0.5 * noisy["reprojection_l1"]
+
+
+def test_depth_change_zero_for_identical():
+    from nerfedit.eval.metrics import depth_change
+
+    d = [torch.rand(8, 8) + 1]
+    assert depth_change(d, d, [torch.ones(8, 8)])["depth_relative_change"] == 0
