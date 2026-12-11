@@ -151,3 +151,49 @@ def test_normalized_scene_has_orthonormal_rotations(tmp_path):
     assert torch.allclose(s.c2w[:, :3, 3].abs().max(), torch.tensor(1.0))
     fwd, pos = s.c2w[:, :3, 2], s.c2w[:, :3, 3]
     assert torch.nn.functional.cosine_similarity(fwd, -pos).min() > 0.999
+
+
+def test_edit_layer_starts_as_identity_and_only_it_trains():
+    from nerfedit.edit.fast_edit import freeze_except_edit
+    from nerfedit.nerf.field import RadianceField
+
+    torch.manual_seed(0)
+    f = RadianceField(4, levels=4, log2_table=12, max_res=64)
+    x = torch.randn(32, 3) * 0.5
+    d = torch.nn.functional.normalize(torch.randn(32, 3), dim=-1)
+    ids = torch.zeros(32, dtype=torch.long)
+    sigma0, rgb0 = f(x, d, ids)
+    f.enable_edit(levels=4, log2_table=12, max_res=64)
+    sigma1, rgb1 = f(x, d, ids)
+    assert torch.allclose(sigma0, sigma1) and torch.allclose(rgb0, rgb1, atol=1e-5)
+
+    class Wrap(torch.nn.Module):
+        def __init__(self, field):
+            super().__init__()
+            self.field = field
+
+    w = Wrap(f)
+    freeze_except_edit(w, None)
+    trainable = [n for n, p in w.named_parameters() if p.requires_grad]
+    assert trainable and all(n.startswith("field.edit_") for n in trainable)
+
+
+def test_keyframes_are_spread():
+    class S:
+        pass
+
+    s = S()
+    angles = torch.linspace(0, 2 * np.pi, 40)
+    pos = torch.stack([torch.cos(angles), torch.sin(angles), torch.zeros(40)], -1)
+    c2w = torch.zeros(40, 3, 4)
+    c2w[:, :3, 3] = pos
+    c2w[:, :3, 2] = -pos
+    s.c2w = c2w
+    s.train_ids = np.arange(40)
+    from nerfedit.edit.fast_edit import select_keyframes
+
+    k = select_keyframes(s, 4)
+    assert len(k) == 4
+    a = sorted(float(angles[i]) for i in k)
+    gaps = np.diff(a + [a[0] + 2 * np.pi])
+    assert gaps.min() > 0.8

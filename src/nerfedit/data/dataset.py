@@ -121,14 +121,14 @@ class Scene:
         return c2w[:, :3, 3], d / norm, 1.0 / norm.squeeze(-1)
 
     def sample_rays(self, n, generator=None):
-        sel = torch.randint(len(self.train_ids), (n,), device=self.device, generator=generator)
+        sel = torch.randint(self.train_ids_t.shape[0], (n,), device=self.device, generator=generator)
         img_ids = self.train_ids_t[sel]
         ys = torch.randint(self.height, (n,), device=self.device, generator=generator)
         xs = torch.randint(self.width, (n,), device=self.device, generator=generator)
         return img_ids, ys, xs
 
     def sample_patches(self, n_patches, size, generator=None):
-        sel = torch.randint(len(self.train_ids), (n_patches,), device=self.device, generator=generator)
+        sel = torch.randint(self.train_ids_t.shape[0], (n_patches,), device=self.device, generator=generator)
         img_ids = self.train_ids_t[sel]
         y0 = torch.randint(self.height - size + 1, (n_patches,), device=self.device, generator=generator)
         x0 = torch.randint(self.width - size + 1, (n_patches,), device=self.device, generator=generator)

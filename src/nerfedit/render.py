@@ -20,6 +20,8 @@ def load_checkpoint(ckpt_path, data=None, downscale=None, device=None):
     scene = Scene(data or args["data"], downscale=downscale or args["downscale"], test_every=args["test_every"], device=device)
     cfg = NerfConfig(**{k: tuple(v) if isinstance(v, list) else v for k, v in ck["cfg"].items()})
     model = NerfModel(len(scene.train_ids), cfg).to(device)
+    if any(k.startswith("field.edit_") for k in ck["model"]):
+        model.field.enable_edit()
     model.load_state_dict(ck["model"])
     model.eval()
     cam_opt = None

@@ -67,8 +67,22 @@ class RadianceField(nn.Module):
         valid = embed_ids >= 0
         return torch.where(valid[:, None], self.appearance(embed_ids.clamp_min(0)), mean)
 
+    def enable_edit(self, levels=16, log2_table=18, max_res=2048, hidden=64):
+        if hasattr(self, "edit_grid"):
+            return
+        device = self.grid.table.device
+        self.edit_grid = HashGrid(levels=levels, features=2, log2_table=log2_table, base_res=16, max_res=max_res).to(device)
+        self.edit_net = mlp([self.edit_grid.out_dim + 16, hidden, 3]).to(device)
+        nn.init.zeros_(self.edit_net[-1].weight)
+        nn.init.zeros_(self.edit_net[-1].bias)
+
     def forward(self, x, d, embed_ids):
         sigma, geo = self.density(x)
         app = self.appearance_code(embed_ids, x.shape[0])
-        rgb = self.color_net(torch.cat([spherical_harmonics(d), geo, app], -1))
+        sh = spherical_harmonics(d)
+        rgb = self.color_net(torch.cat([sh, geo, app], -1))
+        if hasattr(self, "edit_grid"):
+            base = torch.logit(rgb.clamp(1e-4, 1 - 1e-4))
+            delta = self.edit_net(torch.cat([self.edit_grid(contract(x)), sh], -1))
+            rgb = torch.sigmoid(base + delta)
         return sigma, rgb
