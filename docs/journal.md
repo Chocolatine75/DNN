@@ -105,3 +105,16 @@ Result:      - **Gold**: InstructPix2Pix is chaotic (gold blobs on the table, on
 Conclusion:  - The "not impressive" result of the night came mostly from the 2023 editor, not from the 3D side. A 2025–2026 editor is the single biggest quality lever.
              - Object-local material edits ("polished gold") show the value of 3D best and become the flagship demo prompt.
              - Speed is the new bottleneck: measure Qwen on an H100 (expected ~3× faster than A100 for a large transformer), with a few-step distilled variant if one exists, and FLUX Kontext once the token is fixed.
+
+## 2026-12-11 — H100 session: modern editors timing + first fast keyframe edit ("polished gold")
+Machine:     H100 SXM5 80 GB (Verda, 250 GB disk, deleted with its disk after the session). Cost ≈ $4.
+Setup:       `scripts/h100_session.sh`; fast edit = 6 keyframes (farthest-point on camera poses), Qwen-Image-Edit-2511 + Lightning LoRA 8 steps, frozen geometry, zero-initialized appearance hash grid trained 1,500 steps (16,384 rays, L1 + LPIPS)
+Result:      - Editor speed on H100, per 561×997 image: **Qwen Lightning 4 steps 2.2 s**, Qwen Lightning 8 steps 4.1 s, FLUX.1 Kontext (28 steps) 10.9 s; vs Qwen 28 steps 84 s on A100 and InstructPix2Pix 3.7 s.
+             - **Fast edit, whole pipeline after reconstruction: 155 s** (editor load 13 s, 6 keyframes 26 s, fit 105 s). IN2N took 2.8 h for the Van Gogh run.
+             - Without reference: keyframes are view-correct and mutually consistent (gold tube, logo and label kept, table untouched). Held-out training views never edited render a convincing gold tube (`runs/gold_fast_noref_checks.jpg`).
+             - **With reference image (Qwen multi-image): failure.** From the 3rd keyframe on, Qwen ignores the viewpoint of Picture 1 and copies the anchor view (frontal tube), once even pasting a second tube next to the original. The NeRF then fits contradictory targets: dark and glittery orbit.
+             - Remaining artifacts: gold speckles floating on the table, and garbage in the orbit sectors the capture never covered (back of the tube).
+             - Missing `peft` made the Lightning runs fail at first; added to the dependencies.
+Conclusion:  - The 10-minute live demo is within reach: reconstruction (~6 min) + fast edit (~2.5 min).
+             - Independent keyframe editing with a strong editor is already consistent enough; naive reference conditioning hurts. Ablation result to keep.
+             - Next: four-axis metrics on per-frame / IN2N / fast edit, a new capture covering the back, and a cleaner fit (fewer floaters).
