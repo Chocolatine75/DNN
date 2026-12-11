@@ -83,3 +83,13 @@ Result:      - 12 s per image on the Mac. Output: `runs/preview/vangogh_2d.jpg` 
              - It is **global**: the table and background are restyled too, not only the tube. Expected for a style prompt.
              - **Clear inconsistency across views**: view 90 gets a "Starry Night" sky with stars, views 0–60 a textured table; and the same view changes between seeds.
 Conclusion:  The prompt passes the 2D test. The inconsistency the project is about is visible on 4 frames: good material for the baseline figure.
+
+## 2026-12-10/11 — M3 + M4: per-frame baseline vs IN2N, prompt "make it look like a Van Gogh painting"
+Machine:     A100 SXM4 80 GB (Verda), both runs in parallel on one GPU, unattended
+Command:     `python -m nerfedit.edit.in2n --ckpt runs/tube_h100_full/ckpt.pt --prompt "make it look like a Van Gogh painting" --mode {in2n,perframe} --seed 0`
+Setup:       both start from the same reconstruction; 15,000 steps, 16,384 rays as 32×32 patches, L1 + LPIPS (alex), editing at 280×498, s_T 7.5, s_I 1.5, t ∈ [0.02, 0.98], sequential edit order, appearance embedding free
+Result:      - IN2N: 1,500 edits, 10,224 s (2.8 h); per-frame: 109 edits up front, 8,303 s (2.3 h). Shared GPU: about 0.85 and 0.55 s/step.
+             - Unattended finish worked: watchdog rendered three orbits (original with the fixed up axis, per-frame, IN2N) and two meshes, archived 556 MB, and deleted the instance at 19:24 UTC. Total cost ≈ $7.5 (A100) + $0.2 (volume restore and CPU fetch).
+             - Surprise: deleting an instance through the API without `volume_ids` **moves its OS volume to the trash** (96 h restore window), it does not keep it detached. Restored with `PUT /v1/volumes {"action": "restore"}`; `scripts/verda_fetch.py` then downloaded and deleted everything.
+             - Side-by-side orbit: `runs/vangogh_compare.mp4` (original | per-frame | IN2N). Both edited scenes have a yellow tube on a green-yellow table. Per-frame keeps more brush-stroke texture on the table and pseudo-letters on the label; IN2N is more saturated and smoother on the table.
+Conclusion:  Stills are not enough to decide which is more consistent: the difference has to be measured (M5 metrics) and seen in motion. IN2N's known oversaturation and loss of high frequencies are visible.
