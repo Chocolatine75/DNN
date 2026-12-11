@@ -118,3 +118,18 @@ Result:      - Editor speed on H100, per 561×997 image: **Qwen Lightning 4 step
 Conclusion:  - The 10-minute live demo is within reach: reconstruction (~6 min) + fast edit (~2.5 min).
              - Independent keyframe editing with a strong editor is already consistent enough; naive reference conditioning hurts. Ablation result to keep.
              - Next: four-axis metrics on per-frame / IN2N / fast edit, a new capture covering the back, and a cleaner fit (fewer floaters).
+
+## 2026-12-11 — M5: first four-axis evaluation (Van Gogh runs, seed 0)
+Machine:     Mac M5 (MPS), `python -m nerfedit.eval.evaluate_edit`
+Setup:       55 training views (every 2nd, in capture order), 1/4 resolution; adjacent pairs for consistency; CLIP ViT-L/14 (OpenAI); captions "a photo of a white cream tube on a table" → "a Van Gogh painting of a cream tube on a table". Reprojection: warp view k+1 into view k with depth and poses, occlusion test at 5% relative depth, L1 on valid pixels (~21% of pixels valid).
+Result:
+| method | CLIP direction ↑ | CLIP target sim ↑ | CLIP dir. consistency ↑ | reprojection L1 ↓ | depth change ↓ | time |
+|---|---|---|---|---|---|---|
+| original NeRF (floor) | 0 | 0.207 | 1 | 0.029 | 0 | — |
+| per-frame 2D edits (IP2P) | 0.220 | 0.286 | 0.043 | **0.111** | — | — |
+| per-frame → NeRF | 0.174 | 0.271 | 0.027 | 0.068 | 3.2% | 2.3 h |
+| IN2N | 0.077 | 0.237 | 0.076 | 0.069 | 3.3% | 2.8 h |
+Conclusion:  - **Lifting to 3D cuts the cross-view inconsistency of the 2D edits by ~40%** (0.111 → 0.068; the unedited NeRF floor is 0.029). This is measured, not eyeballed.
+             - On this run IN2N is **not** more consistent than the per-frame NeRF, and it edits much less (CLIP direction 0.077 vs 0.174): its averaging washes the style out. Single seed, single prompt: to be confirmed over seeds and prompts.
+             - The IN2N "CLIP direction consistency" metric is low and noisy for every method (0.03–0.08); the reprojection error is the more discriminative consistency measure here.
+             - Limits of this protocol: geometry-based reprojection uses each NeRF's own depth (it can favour 3D methods; MEt3R planned as an independent check); only ~21% of pixels pass the visibility test between neighbouring views at this stride.
