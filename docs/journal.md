@@ -93,3 +93,15 @@ Result:      - IN2N: 1,500 edits, 10,224 s (2.8 h); per-frame: 109 edits up fron
              - Surprise: deleting an instance through the API without `volume_ids` **moves its OS volume to the trash** (96 h restore window), it does not keep it detached. Restored with `PUT /v1/volumes {"action": "restore"}`; `scripts/verda_fetch.py` then downloaded and deleted everything.
              - Side-by-side orbit: `runs/vangogh_compare.mp4` (original | per-frame | IN2N). Both edited scenes have a yellow tube on a green-yellow table. Per-frame keeps more brush-stroke texture on the table and pseudo-letters on the label; IN2N is more saturated and smoother on the table.
 Conclusion:  Stills are not enough to decide which is more consistent: the difference has to be measured (M5 metrics) and seen in motion. IN2N's known oversaturation and loss of high frequencies are visible.
+
+## 2026-12-11 — 2D editor comparison: InstructPix2Pix vs Qwen-Image-Edit-2511
+Machine:     A100 80 GB (Verda, 200 GB disk, deleted with its disk after the run)
+Command:     `python -m nerfedit.edit.compare_editors --data data/tube/transforms.json --out runs/editors --editors ip2p,qwen,kontext`
+Setup:       4 views (0, 30, 60, 90) at full capture resolution, seed 0; prompts "make it look like a Van Gogh painting" and "make the tube look like it is made of polished gold"; Qwen 28 steps, true CFG 4.0
+Result:      - **Gold**: InstructPix2Pix is chaotic (gold blobs on the table, one view barely edited, one view turned into a boat). Qwen-Image-Edit gives a photorealistic polished-gold tube, keeps the logo and label, leaves the table untouched, and looks consistent across the 4 views. Figure: `docs/assets/editors_gold.jpg`.
+             - **Van Gogh**: InstructPix2Pix applies a global yellow-green filter, with a starry sky on one view only. Qwen keeps the tube photographic and turns the background into a consistent "Starry Night". To stylize the object itself, the prompt must say so.
+             - Speed: InstructPix2Pix 3.7 s/image, Qwen 84 s/image (model loading included, 28 steps, A100).
+             - FLUX.1 Kontext: 403, the fine-grained HF token lacks "read access to public gated repos". Not tested yet.
+Conclusion:  - The "not impressive" result of the night came mostly from the 2023 editor, not from the 3D side. A 2025–2026 editor is the single biggest quality lever.
+             - Object-local material edits ("polished gold") show the value of 3D best and become the flagship demo prompt.
+             - Speed is the new bottleneck: measure Qwen on an H100 (expected ~3× faster than A100 for a large transformer), with a few-step distilled variant if one exists, and FLUX Kontext once the token is fixed.
